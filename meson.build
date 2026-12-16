@@ -13,6 +13,7 @@ project(
 )
 
 project_source_root = meson.current_source_dir()
+fs = import('fs')
 
 conf = configuration_data()
 conf.set('BINDIR', join_paths(get_option('prefix'), get_option('bindir')))
@@ -124,7 +125,34 @@ version_h = vcs_tag(input : 'src/version.h.in',
                     command: vcs_tagger)
 
 # Includes
-mavlink_inc = include_directories('modules/mavlink_c_library_v2/ardupilotmega')
+#
+# MAVLink dialect headers. The router checks every known message's CRC against
+# the table compiled in from these headers, so they must come from the same
+# message definitions as the flight controller's. On the M3 that is
+# matternet/mavlink_M3 (submodule modules/mavlink_M3, pinned to the commit the
+# fleet ArduPilot build uses); the headers are generated here at configure time
+# by its pymavlink submodule. -Dmavlink_headers=upstream builds against the
+# upstream c_library_v2 submodule instead (comparison builds only).
+mavlink_headers = get_option('mavlink_headers')
+if mavlink_headers == 'm3'
+        mavlink_m3_dir = project_source_root / 'modules' / 'mavlink_M3'
+        mavlink_m3_xml = mavlink_m3_dir / 'message_definitions' / 'v1.0' / 'ardupilotmega.xml'
+        mavlink_gen_dir = meson.current_build_dir() / 'mavlink_M3'
+        if not fs.is_file(mavlink_m3_xml) or not fs.is_file(mavlink_m3_dir / 'pymavlink' / 'tools' / 'mavgen.py')
+                error('modules/mavlink_M3 or its pymavlink submodule is empty: run "git submodule update --init --recursive"')
+        endif
+        python3 = find_program('python3')
+        mavgen = run_command(python3, '-m', 'pymavlink.tools.mavgen',
+                             '--lang=C', '--wire-protocol=2.0',
+                             '--output=' + mavlink_gen_dir, mavlink_m3_xml,
+                             env : {'PYTHONPATH' : mavlink_m3_dir},
+                             check : true)
+        message('MAVLink headers generated from modules/mavlink_M3 into ' + mavlink_gen_dir)
+        add_project_arguments('-I' + mavlink_gen_dir / 'ardupilotmega', language : ['c', 'cpp'])
+        mavlink_inc = include_directories()
+else
+        mavlink_inc = include_directories('modules/mavlink_c_library_v2/ardupilotmega')
+endif
 src_inc = include_directories('src')
 
 # Additonal data to be installed
@@ -136,7 +164,12 @@ configure_file(
 )
 
 subdir('src')
-subdir('examples')
+# The examples are upstream demos written against upstream's message
+# definitions (e.g. MISSION_ACK.opaque_id, absent in mavlink_M3); they are
+# not part of the router and only build with -Dmavlink_headers=upstream.
+if mavlink_headers == 'upstream'
+        subdir('examples')
+endif
 
 # Use clang-tidy to modernize code and check for common code style issues
 clangtidy = find_program('run-clang-tidy', required: false)

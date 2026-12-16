@@ -61,6 +61,22 @@ for more options.
 
 Installation location can be changed using the -Dprefix option to `meson setup`.
 
+### MAVLink message definitions (Matternet M3 fork)
+
+This fork builds, by default, against the Matternet MAVLink definitions in the
+`modules/mavlink_M3` submodule (pinned to the commit the M3 ArduPilot build uses),
+not against upstream's `modules/mavlink_c_library_v2`. The C headers are generated
+at configure time by mavlink_M3's `pymavlink` submodule, so the build needs
+`python3` with `lxml`, and the submodules fetched recursively:
+
+    $ git submodule update --init --recursive
+    $ meson setup build .
+
+To build against the upstream definitions instead (comparison only; the M3's
+msgid 370 SMART_BATTERY_INFO then fails the CRC check and is dropped):
+
+    $ meson setup build . -Dmavlink_headers=upstream
+
 Build:
 
     $ ninja -C build
