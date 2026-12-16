@@ -131,28 +131,22 @@ version_h = vcs_tag(input : 'src/version.h.in',
 # message definitions as the flight controller's. On the M3 that is
 # matternet/mavlink_M3 (submodule modules/mavlink_M3, pinned to the commit the
 # fleet ArduPilot build uses); the headers are generated here at configure time
-# by its pymavlink submodule. -Dmavlink_headers=upstream builds against the
-# upstream c_library_v2 submodule instead (comparison builds only).
-mavlink_headers = get_option('mavlink_headers')
-if mavlink_headers == 'm3'
-        mavlink_m3_dir = project_source_root / 'modules' / 'mavlink_M3'
-        mavlink_m3_xml = mavlink_m3_dir / 'message_definitions' / 'v1.0' / 'ardupilotmega.xml'
-        mavlink_gen_dir = meson.current_build_dir() / 'mavlink_M3'
-        if not fs.is_file(mavlink_m3_xml) or not fs.is_file(mavlink_m3_dir / 'pymavlink' / 'tools' / 'mavgen.py')
-                error('modules/mavlink_M3 or its pymavlink submodule is empty: run "git submodule update --init --recursive"')
-        endif
-        python3 = find_program('python3')
-        mavgen = run_command(python3, '-m', 'pymavlink.tools.mavgen',
-                             '--lang=C', '--wire-protocol=2.0',
-                             '--output=' + mavlink_gen_dir, mavlink_m3_xml,
-                             env : {'PYTHONPATH' : mavlink_m3_dir},
-                             check : true)
-        message('MAVLink headers generated from modules/mavlink_M3 into ' + mavlink_gen_dir)
-        add_project_arguments('-I' + mavlink_gen_dir / 'ardupilotmega', language : ['c', 'cpp'])
-        mavlink_inc = include_directories()
-else
-        mavlink_inc = include_directories('modules/mavlink_c_library_v2/ardupilotmega')
+# by its pymavlink submodule.
+mavlink_m3_dir = project_source_root / 'modules' / 'mavlink_M3'
+mavlink_m3_xml = mavlink_m3_dir / 'message_definitions' / 'v1.0' / 'ardupilotmega.xml'
+mavlink_gen_dir = meson.current_build_dir() / 'mavlink_M3'
+if not fs.is_file(mavlink_m3_xml) or not fs.is_file(mavlink_m3_dir / 'pymavlink' / 'tools' / 'mavgen.py')
+        error('modules/mavlink_M3 or its pymavlink submodule is empty: run "git submodule update --init --recursive"')
 endif
+python3 = find_program('python3')
+mavgen = run_command(python3, '-m', 'pymavlink.tools.mavgen',
+                     '--lang=C', '--wire-protocol=2.0',
+                     '--output=' + mavlink_gen_dir, mavlink_m3_xml,
+                     env : {'PYTHONPATH' : mavlink_m3_dir},
+                     check : true)
+message('MAVLink headers generated from modules/mavlink_M3 into ' + mavlink_gen_dir)
+add_project_arguments('-I' + mavlink_gen_dir / 'ardupilotmega', language : ['c', 'cpp'])
+mavlink_inc = include_directories()
 src_inc = include_directories('src')
 
 # Additonal data to be installed
@@ -164,27 +158,6 @@ configure_file(
 )
 
 subdir('src')
-# The examples are upstream demos written against upstream's message
-# definitions (e.g. MISSION_ACK.opaque_id, absent in mavlink_M3); they are
-# not part of the router and only build with -Dmavlink_headers=upstream.
-if mavlink_headers == 'upstream'
-        subdir('examples')
-endif
-
-# Use clang-tidy to modernize code and check for common code style issues
-clangtidy = find_program('run-clang-tidy', required: false)
-clangtidy_wrapper = files('tools/meson-clang-tidy.sh')
-if clangtidy.found()
-        # common set of auto-fixable issues
-        run_target('clangtidy-autofix',
-                command : [clangtidy_wrapper, '-p', meson.current_build_dir(),
-                        '-header-filter', '@SOURCE_ROOT@/src/.*',
-                        '-fix', '-format',
-                        ])
-        # check, which need manual evaluation on a case by case basis
-        run_target('clangtidy-check',
-                command : [clangtidy_wrapper, '-p', meson.current_build_dir(),
-                        '-header-filter', '@SOURCE_ROOT@/src/.*',
-                        '-checks=bugprone-*,-bugprone-easily-swappable-parameters,cppcoreguidelines-*,-cppcoreguidelines-avoid-goto,-cppcoreguidelines-macro-usage,-cppcoreguidelines-owning-memory,-cppcoreguidelines-pro-bounds-constant-array-index,-cppcoreguidelines-pro-bounds-pointer-arithmetic,-cppcoreguidelines-pro-type-union-access,-cppcoreguidelines-pro-type-vararg,misc-*,-misc-misleading-identifier,-misc-no-recursion,modernize-concat-nested-namespaces,modernize-replace-auto-ptr,modernize-replace-disallow-copy-and-assign-macro,modernize-replace-random-shuffle,modernize-shrink-to-fit,modernize-unary-static-assert,modernize-use-transparent-functors,modernize-use-uncaught-exceptions,performance-*,readability-avoid-const-params-in-decls,readability-container-size-empty,readability-convert-member-functions-to-static,readability-misleading-indentation,readability-misplaced-array-index,readability-named-parameter,readability-non-const-parameter,readability-redundant-access-specifiers,readability-redundant-control-flow,readability-redundant-preprocessor,readability-simplify-subscript-expr,readability-static-accessed-through-instance,readability-static-definition-in-anonymous-namespace,readability-suspicious-call-argument,readability-uppercase-literal-suffix',
-                        ])
-endif
+# examples/ holds upstream's Python test scripts, config.sample and Dockerfiles
+# only; the upstream C++ examples were dropped with the c_library_v2 submodule
+# (they need upstream-only fields such as MISSION_ACK.opaque_id).
