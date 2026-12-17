@@ -2,9 +2,3 @@ option('systemdsystemunitdir',
        description: 'systemd unit directory',
        type: 'string',
        value: 'auto')
-
-option('mavlink_headers',
-       description: 'MAVLink C headers the router is built with: m3 = generated at configure time from modules/mavlink_M3 (Matternet definitions, needs python3 + lxml), upstream = modules/mavlink_c_library_v2',
-       type: 'combo',
-       choices: ['m3', 'upstream'],
-       value: 'm3')
